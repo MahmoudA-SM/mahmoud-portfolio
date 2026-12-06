@@ -14,13 +14,19 @@ export function eq(a, b) {
   return x.length === y.length && crypto.timingSafeEqual(x, y)
 }
 
+// SHA-256 of the assistant's key (Claude, from 7 Dec 2026). Only the hash lives here;
+// the key itself stays on Mo's PC. To change it, replace this hash.
+const ASSISTANT_SHA256 = '55558b96000e05d7ac9f6acc5a2165e060adcd588fc3b8a173c5381a02a2f290'
+const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex')
+
 // returns 'mo' | 'assistant' | null. Token: Authorization: Bearer <t> or X-Token header.
 export function who(req) {
   const auth = req.headers['authorization'] || ''
   const bearer = auth.startsWith('Bearer ') ? auth.slice(7).trim() : ''
   const t = bearer || req.headers['x-token'] || ''
+  if (!t) return null
   if (eq(t, process.env.ICHAT_MO_TOKEN)) return 'mo'
-  if (eq(t, process.env.ICHAT_ASSISTANT_TOKEN)) return 'assistant'
+  if (eq(sha256(t), ASSISTANT_SHA256)) return 'assistant'
   return null
 }
 
