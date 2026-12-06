@@ -6,7 +6,7 @@ export const redis = new Redis({
   token: process.env.KV_REST_API_TOKEN,
 })
 
-export const K = { msgs: 'ichat:msgs', msg: (id) => 'ichat:msg:' + id, img: (id) => 'ichat:img:' + id }
+export const K = { msgs: 'ichat:msgs', msg: (id) => 'ichat:msg:' + id, img: (id) => 'ichat:img:' + id, hook: 'ichat:hook' }
 
 export function eq(a, b) {
   if (!a || !b) return false
@@ -30,12 +30,24 @@ export function who(req) {
   return null
 }
 
-// Fires on Mo's posts. Skipped silently when ICHAT_WEBHOOK_URL is not set.
+// Fires on Mo's posts. Uses ICHAT_WEBHOOK_URL if set, otherwise the address the assistant
+// registered through /api/ichat/hook (kept in Redis). Skipped silently when neither exists.
 export async function notify(msg) {
-  const url = process.env.ICHAT_WEBHOOK_URL
+  let url = process.env.ICHAT_WEBHOOK_URL
+  let key = process.env.ICHAT_WEBHOOK_KEY
+  let headers = { 'Content-Type': 'application/json' }
+  if (!url) {
+    try {
+      const h = await redis.get(K.hook)
+      const hook = typeof h === 'string' ? JSON.parse(h) : h
+      if (hook && hook.url) {
+        url = hook.url
+        headers['X-Ichat-Key'] = hook.key || ''
+        key = null
+      }
+    } catch { /* no hook */ }
+  }
   if (!url) return
-  const key = process.env.ICHAT_WEBHOOK_KEY
-  const headers = { 'Content-Type': 'application/json' }
   if (key) {
     const spec = process.env.ICHAT_WEBHOOK_HEADER || 'Authorization'
     if (spec.includes(':')) {
